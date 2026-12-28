@@ -1,0 +1,13 @@
+# Build output
+*.exe
+*.pdb
+
+# Written at runtime
+*.log
+proxy-backup.json
+
+# Burp CA certificates differ per install
+*.crt
+*.der
+
+__pycache__/
