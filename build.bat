@@ -1,40 +1,31 @@
 @echo off
 setlocal
+cd /d "%~dp0"
 
-set SRC=%~dp0proxychain.cs
-set OUT=%~dp0proxychain.exe
-set CSC=
-for %%D in (Framework64 Framework) do (
-    for /f "delims=" %%F in ('dir /b /o-n "%SystemRoot%\Microsoft.NET\%%D\v4.0.*" 2^>nul') do (
-        if exist "%SystemRoot%\Microsoft.NET\%%D\%%F\csc.exe" (
-            if not defined CSC set "CSC=%SystemRoot%\Microsoft.NET\%%D\%%F\csc.exe"
-        )
-    )
-)
-
-if not defined CSC (
-    echo [!] Could not find the in-box C# compiler ^(csc.exe^) under
-    echo     %SystemRoot%\Microsoft.NET\ - is the .NET Framework 4.x present?
-    echo     ^(It ships with Windows 10/11; try "Turn Windows features on or off".^)
-    pause
-    exit /b 1
-)
-
-echo [*] compiler : %CSC%
-echo [*] source   : %SRC%
-echo [*] output   : %OUT%
-echo.
-
-"%CSC%" /nologo /optimize+ /platform:anycpu /target:exe /out:"%OUT%" "%SRC%"
+where go >nul 2>&1
 if errorlevel 1 (
-    echo.
-    echo [!] Build failed.
+    echo [!] Go was not found. Install it from https://go.dev/dl/ and try again.
     pause
     exit /b 1
 )
 
+set CGO_ENABLED=0
+set GOOS=windows
+go build -trimpath -ldflags "-s -w" -o proxychain.exe proxychain.go
+if errorlevel 1 goto failed
+echo [+] Built proxychain.exe (Windows)
+
+set GOOS=linux
+go build -trimpath -ldflags "-s -w" -o proxychain proxychain.go
+if errorlevel 1 goto failed
+echo [+] Built proxychain (Linux)
+
 echo.
-echo [+] Built proxychain.exe
 echo     Run it with:  proxychain.exe both
 pause
-endlocal
+exit /b 0
+
+:failed
+echo [!] Build failed.
+pause
+exit /b 1

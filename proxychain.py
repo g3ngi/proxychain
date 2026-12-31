@@ -295,7 +295,8 @@ def handle_back(client, peer, upstream_addr):
 
 def serve(name, bind, handler, stop_event, failed):
     host, port = bind
-    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    srv = socket.socket(family, socket.SOCK_STREAM)
     if os.name == "nt":
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     else:

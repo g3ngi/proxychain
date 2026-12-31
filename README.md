@@ -40,38 +40,27 @@ Use any one of them. They all take the same options and behave the same way.
 
 | Version | Needs | Run it with |
 |---|---|---|
-| Windows `.exe` | Nothing extra, but you build it once | `.\proxychain.exe both` |
-| Linux `proxychain` | Python 3.8+, and you build it once | `./proxychain both` |
+| Windows binary | Nothing to run, Go to build | `.\proxychain.exe both` |
+| Linux binary | Nothing to run, Go to build | `./proxychain both` |
 | Python, any system | Python 3.8+, no packages | `python3 proxychain.py both` (Windows: `py -3 proxychain.py both`) |
 
-## Build the .exe
+## Build the binaries
 
-There is no prebuilt download: you compile `proxychain.exe` yourself from one
-source file. The C# compiler ships with Windows as part of .NET Framework 4, so
-you don't need Visual Studio, an SDK or admin rights.
+Both binaries come from `proxychain.go`. You need [Go](https://go.dev/dl/) 1.21 or
+newer to build them, but not to run them.
 
 1. Clone this repo, or download the ZIP and extract it.
-2. Double-click `build.bat`.
+2. On Windows, double-click `build.bat`. On Linux, run `sh build.sh`.
 
-`proxychain.exe` appears next to it.
+Either script builds `proxychain.exe` for Windows and `proxychain` for Linux, for
+your machine's processor type. If you copy the Linux one over from Windows, run
+`chmod +x proxychain` first.
 
-To compile it by hand instead, run this in PowerShell from the repo folder:
+To build only for the system you're on:
 
-```powershell
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:anycpu /target:exe /out:proxychain.exe proxychain.cs
 ```
-
-## Build on Linux
-
-From the repo folder:
-
-```sh
-./build.sh
+go build proxychain.go
 ```
-
-This packs `proxychain.py` into a single `proxychain` file you can copy anywhere.
-It downloads nothing, but the machine that runs it needs Python 3.8 or newer. If
-you downloaded the ZIP and get "permission denied", run `sh build.sh` instead.
 
 ## Set up
 
@@ -204,15 +193,15 @@ can use the proxy.
 
 ## To-do
 
-- [x] Windows build with no extra installs
+- [x] Windows binary
+- [x] Linux binary
 - [x] Python version
 - [x] Save and restore the Windows proxy settings
 - [x] Route each request on a reused connection to its own host
-- [x] Linux build
 - [x] Save and restore the GNOME proxy settings
+- [x] Listen on IPv6 addresses
 - [ ] Save and restore the KDE proxy settings
-- [ ] Linux build that doesn't need Python
 - [ ] Forward malformed request lines instead of returning a 400, for fuzzing
 - [ ] Split pipelined plain-HTTP requests, which now all go to the first host
-- [ ] Listen on IPv6 addresses
+- [ ] Publish prebuilt binaries as GitHub releases
 - [ ] Add optional authentication for listeners exposed to the network
