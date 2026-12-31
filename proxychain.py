@@ -4,11 +4,16 @@ import argparse
 import logging
 import os
 import re
-import select
+import selectors
 import socket
 import sys
 import threading
 import time
+
+try:
+    import resource
+except ImportError:
+    resource = None
 
 BUFSIZE = 65536
 MAX_HEAD = 128 * 1024
@@ -16,6 +21,8 @@ CONNECT_TIMEOUT = 15
 IDLE_TIMEOUT = 300
 
 log = logging.getLogger("proxychain")
+
+Selector = getattr(selectors, "PollSelector", selectors.SelectSelector)
 
 HOP_BY_HOP = (
     b"proxy-connection",
@@ -154,32 +161,32 @@ def close_quietly(sock):
 def pump(a, b, label="", split_requests=False):
     sent = recvd = 0
     responded = False
-    socks = [a, b]
-    for sock in socks:
-        sock.settimeout(None)
-    while True:
-        readable, _, errored = select.select(socks, [], socks, IDLE_TIMEOUT)
-        if errored:
-            break
-        if not readable:
-            log.debug("%s idle for %ds, closing", label, IDLE_TIMEOUT)
-            break
-        for src in sorted(readable, key=lambda s: s is a):
-            dst = b if src is a else a
-            try:
-                data = src.recv(BUFSIZE)
-                if not data:
+    with Selector() as selector:
+        for sock in (a, b):
+            sock.settimeout(None)
+            selector.register(sock, selectors.EVENT_READ)
+        while True:
+            events = selector.select(IDLE_TIMEOUT)
+            if not events:
+                log.debug("%s idle for %ds, closing", label, IDLE_TIMEOUT)
+                break
+            readable = [key.fileobj for key, _ in events]
+            for src in sorted(readable, key=lambda s: s is a):
+                dst = b if src is a else a
+                try:
+                    data = src.recv(BUFSIZE)
+                    if not data:
+                        return sent, recvd, b""
+                    if src is a:
+                        if split_requests and responded and NEXT_REQUEST.match(data):
+                            return sent, recvd, data
+                        sent += len(data)
+                    else:
+                        responded = responded or not is_interim(data)
+                        recvd += len(data)
+                    dst.sendall(data)
+                except OSError:
                     return sent, recvd, b""
-                if src is a:
-                    if split_requests and responded and NEXT_REQUEST.match(data):
-                        return sent, recvd, data
-                    sent += len(data)
-                else:
-                    responded = responded or not is_interim(data)
-                    recvd += len(data)
-                dst.sendall(data)
-            except OSError:
-                return sent, recvd, b""
     return sent, recvd, b""
 
 
@@ -309,8 +316,10 @@ def serve(name, bind, handler, stop_event, failed):
             client, peer = srv.accept()
         except socket.timeout:
             continue
-        except OSError:
-            break
+        except OSError as exc:
+            log.error("%s: cannot accept connection: %s", name, exc)
+            stop_event.wait(0.5)
+            continue
         client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         t = threading.Thread(target=handler, args=(client, peer), daemon=True)
         t.start()
@@ -342,9 +351,19 @@ def setup_logging(verbose, logfile):
         log.warning("logging to %s", logfile)
 
 
+def raise_file_limit():
+    if resource is None:
+        return
+    _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+    except (ValueError, OSError) as exc:
+        log.debug("cannot raise the open file limit: %s", exc)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Chained HTTP/HTTPS proxy for Windows + Burp Suite.",
+        description="Chained HTTP/HTTPS proxy for Windows and Linux + Burp Suite.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="chain:  client -> front(8081) -> Burp(8080) -> back(8082) -> internet")
     ap.add_argument("mode", choices=["front", "back", "both"],
@@ -362,6 +381,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     setup_logging(args.verbose, args.log)
+    raise_file_limit()
 
     front_bind = parse_endpoint(args.listen, "127.0.0.1", 8081)
     back_bind = parse_endpoint(args.back_listen, "127.0.0.1", 8082)

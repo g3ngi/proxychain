@@ -1,6 +1,6 @@
 # proxychain
 
-A two-hop HTTP/HTTPS proxy for Windows 10/11 that feeds traffic into Burp Suite
+A two-hop HTTP/HTTPS proxy for Windows 10/11 and Linux that feeds traffic into Burp Suite
 and takes it back out on the same machine.
 
 ```text
@@ -36,12 +36,13 @@ Responses return through the same hops in reverse. Use it only on systems you ar
 
 ## Choose a version
 
-Use either one. Both take the same options and behave the same way.
+Use any one of them. They all take the same options and behave the same way.
 
 | Version | Needs | Run it with |
 |---|---|---|
 | Windows `.exe` | Nothing extra, but you build it once | `.\proxychain.exe both` |
-| Python | Python 3.8+, no packages | `py -3 proxychain.py both` |
+| Linux `proxychain` | Python 3.8+, and you build it once | `./proxychain both` |
+| Python, any system | Python 3.8+, no packages | `python3 proxychain.py both` (Windows: `py -3 proxychain.py both`) |
 
 ## Build the .exe
 
@@ -60,20 +61,32 @@ To compile it by hand instead, run this in PowerShell from the repo folder:
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:anycpu /target:exe /out:proxychain.exe proxychain.cs
 ```
 
+## Build on Linux
+
+From the repo folder:
+
+```sh
+./build.sh
+```
+
+This packs `proxychain.py` into a single `proxychain` file you can copy anywhere.
+It downloads nothing, but the machine that runs it needs Python 3.8 or newer. If
+you downloaded the ZIP and get "permission denied", run `sh build.sh` instead.
+
 ## Set up
 
 ### 1. Start proxychain
 
-From the repo folder:
+From the repo folder, on Windows:
 
 ```powershell
 .\proxychain.exe both
 ```
 
-Or with Python:
+On Linux:
 
-```powershell
-py -3 proxychain.py both
+```sh
+./proxychain both
 ```
 
 This runs both hops. Leave the window open, and press Ctrl-C to stop. Add
@@ -94,9 +107,9 @@ add:
 
 Leave Burp's own listener on `127.0.0.1:8080`.
 
-### 3. Point Windows at the front hop
+### 3. Point your system at the front hop
 
-From the repo folder:
+**Windows**, from the repo folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Set-SystemProxy.ps1 -Enable
@@ -111,22 +124,51 @@ powershell -ExecutionPolicy Bypass -File .\Set-SystemProxy.ps1 -Disable
 `-Status` shows the current state. Add `-WinHttp` in an elevated PowerShell to
 cover services that use the machine-wide WinHTTP proxy.
 
+**Linux with GNOME**, from the repo folder:
+
+```sh
+./set-systemproxy.sh enable
+./set-systemproxy.sh disable
+```
+
+`enable` saves your current settings and `disable` restores them. `status` shows
+the current state.
+
+**Other Linux desktops, or terminal programs:** set the proxy variables in your
+current shell, then start the program from there:
+
+```sh
+eval "$(./set-systemproxy.sh env)"
+```
+
 ### 4. Trust Burp's CA certificate
 
-With the proxy on, open <http://burp>, download the CA certificate, then run this
-in an elevated PowerShell:
+With the proxy on, open <http://burp>, download the CA certificate, then install it.
+
+**Windows**, in an elevated PowerShell:
 
 ```powershell
 certutil -addstore -f ROOT cacert.der
 ```
 
-Firefox may need it imported separately in its own certificate settings.
+**Debian, Ubuntu or Kali:**
+
+```sh
+openssl x509 -inform der -in cacert.der -out burp.crt
+sudo cp burp.crt /usr/local/share/ca-certificates/
+sudo update-ca-certificates
+```
+
+Firefox may need it imported separately in its own certificate settings. On Linux,
+so may Chrome and Chromium.
 
 ### 5. Check it works
 
-```powershell
-curl.exe -x http://127.0.0.1:8081 http://example.com/
 ```
+curl -x http://127.0.0.1:8081 http://example.com/
+```
+
+In Windows PowerShell, type `curl.exe` instead of `curl`.
 
 The request should appear in Burp's HTTP history, with a `front` and a `back` line
 in the proxychain window. If you only see `front`, recheck step 2.
@@ -134,8 +176,7 @@ in the proxychain window. If you only see `front`, recheck step 2.
 ## Options
 
 ```
-proxychain.exe {front|back|both} [options]
-py -3 proxychain.py {front|back|both} [options]
+proxychain {front|back|both} [options]
 ```
 
 | Option | Default | Purpose |
@@ -156,10 +197,10 @@ can use the proxy.
 | Symptom | Fix |
 |---|---|
 | `could not reach Burp` | Start Burp and check that its listener matches `--burp`. |
-| `cannot bind 127.0.0.1:8081` | Something already uses the port. Find it with `netstat -ano \| findstr :8081`. |
+| `cannot bind 127.0.0.1:8081` | Something already uses the port. Find it with `netstat -ano \| findstr :8081` on Windows or `ss -ltnp \| grep :8081` on Linux. |
 | Traffic reaches Burp but not proxychain's back hop | Check Burp's upstream proxy rule (step 2). |
 | Certificate warnings on every site | Install Burp's CA certificate (step 4). |
-| Intranet sites are not intercepted | Enable with `-Bypass ''`. |
+| Intranet sites are not intercepted | On Windows, enable with `-Bypass ''`. |
 
 ## To-do
 
@@ -167,7 +208,10 @@ can use the proxy.
 - [x] Python version
 - [x] Save and restore the Windows proxy settings
 - [x] Route each request on a reused connection to its own host
-- [ ] Linux build
+- [x] Linux build
+- [x] Save and restore the GNOME proxy settings
+- [ ] Save and restore the KDE proxy settings
+- [ ] Linux build that doesn't need Python
 - [ ] Forward malformed request lines instead of returning a 400, for fuzzing
 - [ ] Split pipelined plain-HTTP requests, which now all go to the first host
 - [ ] Listen on IPv6 addresses
